@@ -1,0 +1,9 @@
+# python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# private operator data never goes in this repo
+private/
+*.csv.private
