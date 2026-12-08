@@ -131,3 +131,6 @@ if __name__ == "__main__":
 
     pd.DataFrame(rows).to_csv(RESULTS / "hosting_capacity.csv", index=False)
     per_station.to_csv(RESULTS / "station_day_summary.csv")
+    hourly = pd.DataFrame({c: p.mean(axis=0) for c, p in pool.items()})
+    hourly.index.name = "hour"
+    hourly.round(3).to_csv(RESULTS / "station_kw_by_hour.csv")

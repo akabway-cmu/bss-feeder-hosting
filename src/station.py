@@ -3,16 +3,16 @@
 Day runs 06:00 to 05:59, as in the paper, so overnight charging is not split.
 Two ways to count energy:
   exact=False  each battery charges for whole hours at full power, as in the paper
-  exact=True   the last hour can be partial, so the energy delivered matches what
-               the battery needs
+  exact=True   same schedule, but the last hour only draws the energy still needed,
+               so the energy delivered matches what the battery needs
 """
 
 import numpy as np
 from pyomo.contrib.solver.common.util import NoFeasibleSolutionError
-from pyomo.environ import (Binary, ConcreteModel, ConstraintList, NonNegativeReals,
-                           Objective, Set, SolverFactory, Var, minimize, value)
+from pyomo.environ import (Binary, ConcreteModel, ConstraintList, Objective, Set,
+                           SolverFactory, Var, minimize, value)
 
-from demand import EVENING, load_inputs, one_day
+from demand import load_inputs, one_day
 
 START = 6
 SLOTS = range(24)
@@ -73,40 +73,42 @@ def uncontrolled(batts, P, exact):
 
 
 def smart(batts, K, P, coef, exact):
-    """Paper's MILP. Returns charging power per slot, or None if K bays cannot serve the day."""
+    """Paper's MILP. Returns charging power per slot, or None if K bays cannot serve the day.
+
+    The MILP picks whole hours for each battery, as in the paper. With exact=True,
+    the last chosen hour then only draws the energy that is left, so the total
+    matches what the batteries need. Keeping the MILP itself in whole hours makes
+    it solve in well under a second.
+    """
     tariff, ef, peak = coef
     w = tariff / 1000 + ef * 100 + peak  # paper weights, health term left out
 
     m = ConcreteModel()
     m.B = Set(initialize=range(len(batts)))
     m.S = Set(initialize=SLOTS)
-    m.x = Var(m.B, m.S, domain=Binary)  # bay in use
+    m.x = Var(m.B, m.S, domain=Binary)  # bay in use by battery i in slot s
     m.c = ConstraintList()
-
-    if exact:
-        m.p = Var(m.B, m.S, domain=NonNegativeReals)  # kW drawn
-        for i, b in enumerate(batts):
-            m.c.add(sum(m.p[i, s] for s in SLOTS) == b["kwh"])
-            for s in SLOTS:
-                m.c.add(m.p[i, s] <= P * m.x[i, s])
-        energy = lambda i, s: m.p[i, s]
-    else:
-        for i, b in enumerate(batts):
-            m.c.add(sum(m.x[i, s] for s in SLOTS) >= b["n"])
-        energy = lambda i, s: P * m.x[i, s]
-
     for i, b in enumerate(batts):
+        m.c.add(sum(m.x[i, s] for s in SLOTS) >= b["n"])
         for s in range(b["arr"]):
             m.c.add(m.x[i, s] == 0)
     for s in SLOTS:
         m.c.add(sum(m.x[i, s] for i in m.B) <= K)
+    m.obj = Objective(expr=sum(w[s] * P * m.x[i, s] for i in m.B for s in SLOTS), sense=minimize)
 
-    m.obj = Objective(expr=sum(w[s] * energy(i, s) for i in m.B for s in SLOTS), sense=minimize)
     try:
         SOLVER.solve(m)
     except NoFeasibleSolutionError:
         return None  # not enough bays to charge every battery in time
-    return np.array([sum(value(energy(i, s)) for i in m.B) for s in SLOTS])
+
+    kw = np.zeros(24)
+    for i, b in enumerate(batts):
+        chosen = [s for s in SLOTS if value(m.x[i, s]) > 0.5]
+        left = b["kwh"] if exact else len(chosen) * P
+        for s in chosen:
+            kw[s] += min(P, left)
+            left -= min(P, left)
+    return kw
 
 
 def evaluate(K, n_days=50, seed=42, exact=False, demand_mult=1.0, inp=None):
