@@ -15,6 +15,12 @@ import pandapower.networks as pn
 
 from demand import load_inputs
 
+try:
+    import numba  # noqa: F401  makes pandapower's power flow much faster
+    NUMBA = True
+except ImportError:
+    NUMBA = False
+
 V_SLACK = 1.03
 V_MIN = 0.95          # lowest allowed bus voltage, pu
 PF = 0.98             # power factor assumed for chargers
@@ -54,7 +60,7 @@ def run_day(net, factors, extra_kw=None, pf=PF):
         net.load["q_mvar"] = net.load.q0 * factors[h]
         added = [pp.create_load(net, bus, p_mw=kw[h] / 1000, q_mvar=kw[h] / 1000 * tan_phi)
                  for bus, kw in extra_kw.items()]
-        pp.runpp(net, numba=False)
+        pp.runpp(net, numba=NUMBA)
         v = net.res_bus.vm_pu
         rows.append({
             "hour": h,

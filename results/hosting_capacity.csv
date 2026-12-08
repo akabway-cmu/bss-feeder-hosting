@@ -1,0 +1,7 @@
+placement,case,stations,swaps_per_day,check_direct_v,check_interp_v
+weak end,uncontrolled,6,324,0.9509,0.9509
+weak end,"smart, 8 bays",21,1134,0.9507,0.9507
+weak end,"smart, 22 bays",14,756,0.9518,0.9518
+spread,uncontrolled,25,1350,0.9512,0.9512
+spread,"smart, 8 bays",75,4050,0.9502,0.9502
+spread,"smart, 22 bays",51,2754,0.9507,0.9507
